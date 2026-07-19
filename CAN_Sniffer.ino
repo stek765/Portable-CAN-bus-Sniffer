@@ -53,7 +53,11 @@ void loop() {
     while (canMessageAvailable()) {
         if (readCanFrame(&rxFrame)) {
             logFrame(&rxFrame);
-            displayFrame(&rxFrame);
+            if (rxFrame.id == TEXT_MSG_ID) {
+                displayText(&rxFrame);
+            } else {
+                displayFrame(&rxFrame);
+            }
         }
     }
 }

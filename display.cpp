@@ -88,6 +88,36 @@ void displayFrame(const CanFrame *f) {
     printRow(1, row);
 }
 
+// Un frame CAN Classic porta al massimo 8 byte: un messaggio di testo più
+// lungo arriva spezzato su più frame consecutivi (vedi scripts/can_demo.sh).
+// Per usare tutta la riga da 16 colonne, i chunk vengono accoppiati: il
+// primo di ogni coppia va nella metà sinistra, il secondo nella metà destra.
+static char textHalf0[9] = "";
+static char textHalf1[9] = "";
+static uint8_t textNextHalf = 0;
+
+static void copyChunk(char *dst, const uint8_t *src, uint8_t n) {
+    if (n > 8) n = 8;
+    for (uint8_t i = 0; i < n; i++) dst[i] = (char)src[i];
+    dst[n] = '\0';
+}
+
+void displayText(const CanFrame *f) {
+    printRow(0, "Messaggio testo:");
+
+    if (textNextHalf == 0) {
+        copyChunk(textHalf0, f->data, f->dlc);
+        textHalf1[0] = '\0';  // nuova coppia: svuota la meta' destra
+    } else {
+        copyChunk(textHalf1, f->data, f->dlc);
+    }
+    textNextHalf ^= 1;
+
+    char row[17];
+    snprintf(row, sizeof(row), "%-8s%-8s", textHalf0, textHalf1);
+    printRow(1, row);
+}
+
 void displayStatus(const char *l1, const char *l2) {
     printRow(0, l1);
     printRow(1, l2 ? l2 : "");

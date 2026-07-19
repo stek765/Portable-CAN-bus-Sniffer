@@ -10,3 +10,7 @@ struct CanFrame {
     uint8_t  data[8];   // payload
     uint8_t  extended;  // 1 = frame Extended a 29 bit
 };
+
+// ID standard riservato ai messaggi di testo (demo/test): il payload viene
+// interpretato come caratteri ASCII invece che come dati binari grezzi.
+static const uint32_t TEXT_MSG_ID = 0x700;

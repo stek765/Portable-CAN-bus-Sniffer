@@ -27,7 +27,7 @@ uint8_t initCAN() {
     // MCP_8MHZ    = cristallo sul modulo (cambiare in MCP_16MHZ se necessario)
     if (can.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ) != CAN_OK) return 0;
 
-    can.setMode(MCP_NORMAL);
+    if (can.setMode(MCP_NORMAL) != MCP2515_OK) return 0;
     return 1;
 }
 
@@ -49,14 +49,16 @@ uint8_t canMessageAvailable() {
 }
 
 uint8_t readCanFrame(CanFrame *f) {
-    uint8_t len;
-    uint8_t buf[8];
+    uint32_t id;
+    uint8_t  ext;
+    uint8_t  len;
+    uint8_t  buf[8];
 
-    if (can.readMsgBuf(&len, buf) != CAN_OK) return 0;
+    if (can.readMsgBuf(&id, &ext, &len, buf) != CAN_OK) return 0;
 
-    f->id       = can.getCanId();
+    f->id       = id;
     f->dlc      = (len > 8) ? 8 : len;  // DLC max = 8 per CAN Classic
-    f->extended = (uint8_t)can.isExtendedFrame();
+    f->extended = ext;
     memcpy(f->data, buf, f->dlc);
     return 1;
 }

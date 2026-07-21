@@ -9,8 +9,7 @@ void initLogger(unsigned long baud) {
 
 void logFrame(const CanFrame *f) {
     Serial.print(F("ID:0x"));
-    // Maschera i bit sopra l'11° per frame Standard: precauzione contro
-    // eventuali artefatti della libreria mcp_can su certi moduli.
+    // Maschera i bit oltre l'11° per i frame Standard.
     Serial.print(f->extended ? f->id : (f->id & 0x7FFul), HEX);
     Serial.print(f->extended ? F(" [EXT]") : F(" [STD]"));
     Serial.print(F(" DLC:"));

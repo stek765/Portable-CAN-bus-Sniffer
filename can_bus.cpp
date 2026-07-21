@@ -3,28 +3,20 @@
 #include <mcp_can.h>
 #include "can_bus.h"
 
-// ─── Costanti hardware ───────────────────────────────────────────────
 static const uint8_t CS_PIN  = 10;  // Chip Select MCP2515
-static const uint8_t INT_PIN =  2;  // INT MCP2515 → INT0 (pin 2 su Nano/Uno)
+static const uint8_t INT_PIN =  2;  // INT MCP2515 -> INT0
 
-// ─── Oggetto libreria — scope file, non esposto all'esterno ─────────
 static MCP_CAN can(CS_PIN);
 
-// ─── Flag ISR ────────────────────────────────────────────────────────
-// volatile: il compilatore non può ottimizzarlo via, viene scritto in ISR
-// e letto nel loop su contesti di esecuzione diversi.
+// volatile: scritta nella ISR, letta nel loop principale.
 static volatile uint8_t _frameReady = 0;
 
 static void onCanInterrupt() {
     _frameReady = 1;
 }
 
-// ─── API pubblica ────────────────────────────────────────────────────
-
 uint8_t initCAN() {
-    // MCP_ANY     = nessun filtro hardware, accetta tutti gli ID
-    // CAN_500KBPS = bitrate standard automotive
-    // MCP_8MHZ    = cristallo sul modulo (cambiare in MCP_16MHZ se necessario)
+    // MCP_ANY = nessun filtro, accetta tutti gli ID. Cristallo modulo: 8 MHz.
     if (can.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ) != CAN_OK) return 0;
 
     if (can.setMode(MCP_NORMAL) != MCP2515_OK) return 0;

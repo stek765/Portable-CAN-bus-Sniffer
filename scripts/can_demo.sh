@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
-# Demo interattiva per il Portable CAN Bus Sniffer.
-#
-# Attiva can0 alla configurazione corretta (500 kbps, quella usata
-# dall'Arduino) e offre un menu per inviare:
-#   1) frame di test con ID e dati casuali
-#   2) un messaggio di testo, spezzato in frame da 8 caratteri, che
-#      l'Arduino riconosce (ID riservato 0x700, vedi can_frame.h) e
-#      mostra come testo leggibile sull'LCD invece che in esadecimale
-#
+# Demo per il Portable CAN Bus Sniffer: attiva can0 a 500 kbps e apre un
+# menu per inviare frame di test o messaggi di testo (ID riservato 0x700).
 # Va lanciato in un terminale vero (serve la password sudo per attivare
-# l'interfaccia CAN):
-#   ./scripts/can_demo.sh
+# l'interfaccia CAN): ./scripts/can_demo.sh
 
 set -euo pipefail
 
@@ -52,10 +44,14 @@ send_random() {
 
 send_text() {
     local msg
-    read -rp "Messaggio da inviare (verra' spezzato ogni 8 caratteri): " msg
+    read -rp "Messaggio da inviare (max 16 caratteri, l'LCD ha una sola riga da 16): " msg
     if [ -z "$msg" ]; then
         echo "Messaggio vuoto, annullato."
         return
+    fi
+    if [ "${#msg}" -gt 16 ]; then
+        echo "Messaggio troppo lungo (${#msg} char): l'LCD mostra solo gli ultimi 16, troncato."
+        msg="${msg:0:16}"
     fi
 
     local len=${#msg}

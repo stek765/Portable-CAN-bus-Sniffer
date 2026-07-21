@@ -1,23 +1,49 @@
 # Portable CAN Bus Sniffer
 
-A lightweight CAN Bus diagnostic tool built on Arduino Nano. Reads frames from the bus via an MCP2515 module and displays them in real time on a 16×2 LCD — interrupt-driven, no blocking delays.
+Sniffer CAN bus portatile basato su Arduino: legge i frame da un bus CAN reale tramite un modulo MCP2515 e li mostra in tempo reale su un display LCD 16×2 e su seriale, senza bisogno di un PC collegato durante l'uso. Un secondo strumento (dongle USB-CAN sul PC) viene usato solo in fase di sviluppo/test per generare traffico CAN e validare il funzionamento.
 
----
+## Obiettivo
 
-## Hardware
+1. Il modulo **MCP2515** legge i frame dal bus CAN (via SPI) e segnala ad Arduino l'arrivo di un nuovo frame tramite un interrupt hardware.
+2. **Arduino** legge il frame, lo interpreta (ID, DLC, payload) e lo mostra su **LCD 16×2** e sulla porta seriale.
+3. Un **dongle USB-CAN** collegato al PC (SocketCAN, Linux) viene usato per generare traffico CAN di test durante lo sviluppo — non è necessario per il funzionamento finale del dispositivo.
 
-| Component | Part | Notes |
+## Come è fatto
+
+```mermaid
+flowchart LR
+    subgraph PC_SIDE["PC (Linux + SocketCAN)"]
+        PC["candump / cansend<br/>scripts/can_demo.sh"]
+        SH["Dongle USB-CAN<br/>SH-C30A"]
+        PC -->|USB| SH
+    end
+
+    subgraph DEVICE["Sniffer portatile (su breadboard)"]
+        ARD["Arduino Nano / Uno<br/>ATmega328P"]
+        MCP["Modulo MCP2515 + TJA1050<br/>(HW-184)"]
+        LCD["LCD 16x2<br/>HD44780"]
+
+        ARD <-->|"SPI: CS SCK MOSI MISO<br/>+ interrupt INT"| MCP
+        ARD -->|"4-bit: RS EN D4-D7"| LCD
+    end
+
+    SH <==>|"CAN H / CAN L / GND<br/>+ terminazione 120 Ω x2"| MCP
+    ARD -.->|"USB seriale, 115200 baud"| PC
+```
+
+## Componenti
+
+| Componente | Cos'è | Perché serve |
 |---|---|---|
-| Microcontroller | Arduino Nano (ATmega328P) | or Uno |
-| CAN controller | MCP2515 + TJA1050 module | SPI interface |
-| Display | LCD 16×2 (HD44780 compatible) | parallel 4-bit interface |
-| Crystal (MCP2515) | 8 MHz | most common on cheap modules |
-
----
+| **Arduino Nano/Uno** (ATmega328P) | Microcontrollore 8-bit con SPI, interrupt esterni e I/O digitali | È il "cervello" del sistema: legge i frame dal MCP2515 via SPI, li interpreta e pilota il display. Non ha un controller CAN integrato, da qui la necessità del modulo MCP2515. |
+| **Modulo MCP2515 + TJA1050** (HW-184) | Controller CAN (MCP2515, comunica via SPI) abbinato a un transceiver CAN (TJA1050, adatta i livelli logici ai segnali differenziali CAN H/CAN L) | Arduino non può collegarsi direttamente a un bus CAN: il MCP2515 gestisce il protocollo (arbitraggio, ACK, CRC, bit-timing) e il TJA1050 fa da interfaccia elettrica verso il bus fisico. |
+| **LCD 16×2** (HD44780, modalità 4-bit) | Display alfanumerico a caratteri, 2 righe da 16 colonne | Permette di leggere i frame ricevuti direttamente sul dispositivo, senza dover tenere un PC collegato — è quello che rende lo sniffer "portatile". |
+| **Breadboard** | Basetta di prototipazione senza saldature | Collega elettricamente Arduino, modulo MCP2515 e LCD (alimentazione 5V/GND condivisa + segnali), permettendo di modificare il cablaggio durante lo sviluppo. |
+| **Dongle USB-CAN SH-C30A** (STM32F072, firmware Candlelight) | Interfaccia USB-CAN riconosciuta da Linux come dispositivo SocketCAN standard | Usato solo lato PC per generare traffico CAN di test (`cansend`) e validare che lo sniffer riceva/mostri i frame correttamente — sostituisce un vero bus veicolare durante lo sviluppo. |
 
 ## Wiring
 
-### MCP2515
+### Arduino ↔ MCP2515 (SPI)
 
 ```
 Arduino Nano          MCP2515 Module
@@ -31,15 +57,15 @@ D2  (INT0)  ◄──────── INT
 GND         ────────► GND
 ```
 
-### LCD 16×2 (4-bit mode)
+### Arduino ↔ LCD 16×2 (4-bit mode)
 
-The LCD is wired in **4-bit mode** to avoid conflicts with the SPI bus (D10–D13) and the CAN interrupt (D2). Pins D3–D8 are used.
+Il LCD è wired in **4-bit mode** per non entrare in conflitto con il bus SPI (D10–D13) e l'interrupt CAN (D2). Usa i pin D3–D8.
 
 ```
 Arduino Nano          LCD 16×2
 ────────────          ────────
 D3          ────────► RS
-GND         ────────► RW   (write-only, tied to GND)
+GND         ────────► RW   (write-only, a GND)
 D4          ────────► EN
 D5          ────────► D4
 D6          ────────► D5
@@ -49,25 +75,27 @@ D8          ────────► D7
 GND         ────────► K    (backlight −)
 5V          ────────► VDD
 GND         ────────► VSS
-pot. 10kΩ   ────────► V0   (contrast — wiper to V0, ends to 5V and GND)
+pot. 10kΩ   ────────► V0   (contrasto — cursore a V0, estremi a 5V e GND)
 ```
 
-> **CAN bus**: connect `CANH` and `CANL` from the TJA1050 to the bus. Add a **120 Ω** termination resistor at each physical end of the bus if not already present.
+### MCP2515 ↔ bus CAN
 
----
+Collegare `CANH` e `CANL` del TJA1050 al bus. Aggiungere una resistenza di terminazione da **120 Ω** a ogni estremità fisica del bus (in laboratorio: una sul modulo MCP2515, una sul dongle SH-C30A).
 
-## LCD Display Layout
+> **Cristallo del modulo MCP2515**: 8 MHz (default sui cloni HW-184 usati in questo progetto — se si cambia modulo, verificare la marcatura sul cristallo e aggiornare `MCP_8MHZ`/`MCP_16MHZ` in `can_bus.cpp`, altrimenti il bit-timing calcolato è sbagliato e il bus va in error-passive).
 
-The display is 16 columns × 2 rows. Row 0 shows the frame header; row 1 shows the payload.
+## Layout LCD
+
+Riga 0: intestazione del frame. Riga 1: payload.
 
 ```
 ┌────────────────┐
-│0x1A0[S]  DLC:8 │   ← ID hex + type [S]tandard / [E]xtended + DLC
-│01 FF A3 0C 00  │   ← payload bytes 0–4 (max 5 fit on one row)
+│0x1A0[S]  DLC:8 │   ← ID hex + tipo [S]tandard/[E]xtended + DLC
+│01 FF A3 0C 00  │   ← primi 5 byte del payload (max che entra su 16 colonne)
 └────────────────┘
 ```
 
-Extended frame example (29-bit ID):
+Frame extended (ID a 29 bit):
 
 ```
 ┌────────────────┐
@@ -76,88 +104,68 @@ Extended frame example (29-bit ID):
 └────────────────┘
 ```
 
-> Bytes 5–7 are not shown on the LCD when DLC > 5. The full payload is always available on the Serial port.
+I byte oltre il 5° non sono mostrati sull'LCD (limite di spazio), ma sono sempre disponibili sulla porta seriale.
 
----
+### Modalità messaggio testo
 
-## Serial Output
+I frame con ID `0x700` vengono trattati come testo ASCII invece che come dati binari (usato da `scripts/can_demo.sh`, opzione 2). Poiché il DLC massimo su CAN Classic è 8 byte, i messaggi più lunghi arrivano spezzati su più frame: l'Arduino ne accoppia due consecutivi per riempire l'intera riga da 16 colonne (primo chunk a sinistra, secondo a destra).
 
-Connect at **115200 baud**. Each received frame is printed as:
+## Output seriale
+
+115200 baud. Ogni frame ricevuto viene stampato come:
 
 ```
 ID:0x1A0 [STD] DLC:8 DATA:01 FF A3 0C 00 7E 12 B8
-ID:0x0CF [STD] DLC:4 DATA:DE AD BE EF
 ID:0x18DAF110 [EXT] DLC:7 DATA:02 10 03 00 00 00 00
 ```
 
----
+## Software
 
-## Software Setup
+**Toolchain**: [PlatformIO](https://platformio.org/) (`platformio.ini` in root, `board = uno`).
 
-**Required libraries** — install via Arduino IDE Library Manager:
+**Librerie** (gestite automaticamente da PlatformIO via `lib_deps`):
 
-| Library | Author | Notes |
+| Libreria | Autore | Note |
 |---|---|---|
-| `mcp_can` | Seeed Studio | search `mcp_can` |
-| `LiquidCrystal` | Arduino | built-in, no install needed |
+| `mcp_can` | coryjfowler | driver MCP2515 |
+| `LiquidCrystal` | Arduino | built-in, gestisce l'LCD in 4-bit mode |
 
-**Steps:**
+**Build e upload**:
 
-1. Clone or download this repository
-2. Open `CAN_Sniffer/CAN_Sniffer.ino` in the Arduino IDE
-3. Install `mcp_can` from the Library Manager
-4. Select **Arduino Nano** + correct COM port
-5. Upload
-
----
-
-## Configuration
-
-Two parameters in `can_bus.cpp` may need adjustment:
-
-```cpp
-can.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ)
-//                 ^^^^^^^^^^^^  ^^^^^^^^
-//                 bus speed     crystal on MCP2515 module
+```bash
+pio run -e uno -t upload --upload-port /dev/ttyACM0
 ```
 
-| Parameter | Options | Default |
-|---|---|---|
-| Bus speed | `CAN_125KBPS` `CAN_250KBPS` `CAN_500KBPS` `CAN_1000KBPS` | `CAN_500KBPS` |
-| Crystal | `MCP_8MHZ`, `MCP_16MHZ` | `MCP_8MHZ` |
+## Come funziona
 
-> If the LCD shows **"Errore init!"** at startup, try switching to `MCP_16MHZ`.
-
----
-
-## How It Works
-
-The MCP2515 pulls its `INT` pin LOW every time a CAN frame lands in its RX buffer. Arduino captures the falling edge on `INT0` (pin 2) via a hardware interrupt.
+Il MCP2515 tiene il pin `INT` basso quando c'è un frame nel buffer RX. Arduino cattura il fronte di discesa su `INT0` (pin D2) via interrupt hardware: la ISR si limita a settare un flag (`volatile bool`), tutte le letture SPI avvengono nel `loop()` per non bloccare l'interrupt.
 
 ```
-CAN frame arrives
+frame CAN in arrivo
        │
        ▼
 MCP2515 INT: HIGH ──┐
-                    │ falling edge
-                    └──► ISR fires → frameReady = true
-                                           │
-                              loop() checks flag
-                                           │
-                              reads all frames from buffer
-                                           │
-                              updates LCD + Serial
+                    │ fronte di discesa
+                    └──► ISR: frameReady = true
+                                │
+                     loop() controlla il flag
+                                │
+                     legge tutti i frame dal buffer
+                                │
+                     aggiorna LCD + seriale
 ```
 
-The ISR only sets a `volatile bool`. All SPI reads happen in `loop()`, keeping interrupt latency minimal and avoiding SPI calls inside ISR context.
+## Demo/test da PC
 
----
+`scripts/can_demo.sh` attiva l'interfaccia SocketCAN (`can0`, dongle SH-C30A) a 500 kbps e offre un menu interattivo per inviare frame di test casuali o messaggi di testo, senza dover usare `cansend` a mano. Va lanciato in un terminale reale (serve la password sudo per attivare l'interfaccia CAN):
 
-## Resource Usage (ATmega328P)
+```bash
+./scripts/can_demo.sh
+```
 
-| Resource | Usage | Available |
+## Uso delle risorse (ATmega328P)
+
+| Risorsa | Uso | Disponibile |
 |---|---|---|
-| Flash | ~14 KB (estimate) | 32 KB |
-| SRAM | ~350 B | 2048 B |
-
-Switching from OLED (U8g2, 256 B display buffer) to the parallel LCD saves ~300 B of SRAM and removes the I²C bus dependency entirely.
+| Flash | ~7.6 KB | 32 KB |
+| SRAM | ~410 B | 2048 B |

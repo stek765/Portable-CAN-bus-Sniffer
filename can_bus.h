@@ -2,22 +2,17 @@
 
 #include "can_frame.h"
 
-// Tenta una singola inizializzazione del MCP2515.
-// Ritorna 1 se il chip risponde e la modalità NORMAL è attiva.
-// Il retry loop (con eventuale feedback sul display) appartiene a setup().
+// Inizializza il MCP2515. Ritorna 1 se OK, 0 altrimenti (retry a carico del chiamante).
 uint8_t initCAN();
 
-// Attiva l'interrupt hardware sul pin INT del MCP2515.
-// Da chiamare dopo initCAN(), una sola volta.
+// Attiva l'interrupt hardware sul pin INT. Da chiamare dopo initCAN().
 void attachCanInterrupt();
 
-// Accessori al flag volatile condiviso con la ISR.
 uint8_t isFrameReady();
 void clearFrameReady();
 
-// Wrapper su can.checkReceive(): 1 se c'è almeno un frame nel buffer RX.
+// 1 se c'è almeno un frame nel buffer RX del MCP2515.
 uint8_t canMessageAvailable();
 
-// Legge il prossimo frame dal buffer MCP2515 e popola *f.
-// Ritorna 0 se la lettura SPI fallisce.
+// Legge il prossimo frame disponibile e popola *f. Ritorna 0 se la lettura SPI fallisce.
 uint8_t readCanFrame(CanFrame *f);

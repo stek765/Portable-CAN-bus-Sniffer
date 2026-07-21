@@ -1,5 +1,9 @@
 # Portable CAN Bus Sniffer
 
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+![platform](https://img.shields.io/badge/platform-Arduino%20%7C%20Linux-blue)
+![C++](https://img.shields.io/badge/C%2B%2B-11-blue)
+
 Sniffer CAN bus portatile basato su Arduino: legge i frame da un bus CAN reale tramite un modulo MCP2515 e li mostra in tempo reale su un display LCD 16×2 e su seriale, senza bisogno di un PC collegato durante l'uso. Un secondo strumento (dongle USB-CAN sul PC) viene usato solo in fase di sviluppo/test per generare traffico CAN e validare il funzionamento.
 
 ## Obiettivo
